@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Найди пару</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+  /* Layout: header with stats, difficulty switch, square card grid, win dialog. Single deliberate night-sky look. */
+  :root {
+    --bg: #1b1640;
+    --bg-2: #2c2468;
+    --card: #ffcf4a;
+    --card-edge: #e0a91c;
+    --face: #fff8ec;
+    --ink: #fdf9ff;
+    --ink-soft: rgba(253,249,255,.7);
+    --ok: #5fd39a;
+    --glass: rgba(255,255,255,.1);
+    --font: "Rubik", system-ui, sans-serif;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; font-family: var(--font); color: var(--ink);
+    background: radial-gradient(120% 80% at 50% 0%, var(--bg-2), var(--bg));
+    background-color: var(--bg);
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 20px;
+    display: flex; justify-content: center;
+  }
+  main { width: 100%; max-width: 560px; display: flex; flex-direction: column; gap: 16px; }
+
+  header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  h1 { margin: 0; font-weight: 900; font-size: 1.7rem; letter-spacing: -.01em; }
+  h1 span { color: var(--card); }
+  .stats { display: flex; gap: 8px; }
+  .stat { background: var(--glass); border-radius: 12px; padding: 6px 12px; text-align: center; min-width: 70px; }
+  .stat small { display: block; font-size: .68rem; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-soft); }
+  .stat b { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .levels { display: flex; gap: 4px; padding: 4px; background: var(--glass); border-radius: 999px; flex: 1; }
+  .levels button {
+    flex: 1; border: 0; border-radius: 999px; padding: 9px 6px; background: transparent; color: var(--ink-soft);
+    font: 700 .9rem var(--font); cursor: pointer;
+  }
+  .levels button[aria-pressed="true"] { background: var(--card); color: var(--bg); }
+  .again { border: 0; border-radius: 999px; padding: 10px 16px; background: var(--glass); color: var(--ink); font: 700 .9rem var(--font); cursor: pointer; }
+  .again:hover { background: rgba(255,255,255,.18); }
+  button:focus-visible { outline: 3px solid var(--card); outline-offset: 2px; }
+
+  .grid { display: grid; gap: 10px; grid-template-columns: repeat(var(--cols), 1fr); }
+  .card {
+    aspect-ratio: 1; max-width: 100%; border: 0; padding: 0; background: none; cursor: pointer;
+    perspective: 600px; border-radius: 14px;
+  }
+  .inner {
+    position: relative; width: 100%; height: 100%; transform-style: preserve-3d;
+    transition: transform .45s cubic-bezier(.3,1.4,.5,1);
+  }
+  .card.open .inner, .card.done .inner { transform: rotateY(180deg); }
+  .side {
+    position: absolute; inset: 0; border-radius: 14px; backface-visibility: hidden;
+    display: grid; place-items: center;
+  }
+  .back {
+    background: var(--card); box-shadow: inset 0 -5px 0 var(--card-edge);
+    background-image: radial-gradient(circle at 50% 50%, rgba(255,255,255,.35) 0 18%, transparent 19%);
+  }
+  .card:hover:not(.open):not(.done) .back { filter: brightness(1.07); }
+  .front {
+    background: var(--face); transform: rotateY(180deg);
+    font-size: clamp(1.5rem, calc(var(--size) * 0.5), 3rem);
+  }
+  .card.done .front { box-shadow: inset 0 0 0 4px var(--ok); animation: pop .4s ease; }
+  .card.miss .front { animation: shake .35s ease; }
+  @keyframes pop { 50% { transform: rotateY(180deg) scale(1.08); } }
+  @keyframes shake { 25% { transform: rotateY(180deg) translateX(-5px); } 75% { transform: rotateY(180deg) translateX(5px); } }
+
+  .tip { margin: 0; text-align: center; color: var(--ink-soft); font-size: .9rem; }
+
+  .win {
+    position: fixed; inset: 0; display: grid; place-items: center; background: rgba(10,8,30,.65);
+    padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .win-card { background: var(--face); color: var(--bg); border-radius: 22px; padding: 28px; text-align: center; max-width: 340px; width: 100%; }
+  .win-card h2 { margin: 0 0 6px; font-size: 1.8rem; font-weight: 900; }
+  .stars { font-size: 2.4rem; letter-spacing: 6px; color: #d9d2e8; }
+  .stars .on { color: var(--card-edge); }
+  .win-card p { margin: 8px 0 18px; font-weight: 500; }
+  .win-card button { border: 0; border-radius: 999px; padding: 12px 26px; background: var(--bg); color: var(--ink); font: 700 1rem var(--font); cursor: pointer; }
+
+  @media (prefers-reduced-motion: reduce) { .inner { transition: none; } .card .front { animation: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Найди <span>пару</span></h1>
+    <div class="stats">
+      <div class="stat"><small>Ходы</small><b id="moves">0</b></div>
+      <div class="stat"><small>Время</small><b id="time">0:00</b></div>
+      <div class="stat"><small>Рекорд</small><b id="best">—</b></div>
+    </div>
+  </header>
+
+  <div class="bar">
+    <div class="levels" role="group" aria-label="Сложность">
+      <button type="button" data-level="easy" aria-pressed="false">Легко 3×4</button>
+      <button type="button" data-level="medium" aria-pressed="true">Средне 4×4</button>
+      <button type="button" data-level="hard" aria-pressed="false">Сложно 4×6</button>
+    </div>
+    <button type="button" class="again" id="again">↻ Заново</button>
+  </div>
+
+  <div class="grid" id="grid" aria-label="Игровое поле"></div>
+  <p class="tip">Открывай по две карточки и запоминай, где какая картинка.</p>
+</main>
+
+<div class="win" id="win" hidden>
+  <div class="win-card" role="dialog" aria-labelledby="winTitle">
+    <h2 id="winTitle">Победа!</h2>
+    <div class="stars" id="stars"></div>
+    <p id="winText"></p>
+    <button type="button" id="winAgain">Сыграть ещё</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const ICONS = ['🦊', '🐙', '🍉', '🚀', '🌵', '🎸', '🐢', '🍩', '⚽', '🦉', '🌈', '🍄'];
+  const LEVELS = { easy: { cols: 4, rows: 3 }, medium: { cols: 4, rows: 4 }, hard: { cols: 6, rows: 4 } };
+
+  const store = {
+    get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (_) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} },
+  };
+
+  let level = 'medium', first = null, lock = false, moves = 0, found = 0, pairs = 0;
+  let startAt = 0, timer = null;
+
+  const fmt = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  const elapsed = () => startAt ? Math.floor((Date.now() - startAt) / 1000) : 0;
+
+  function shuffle(a) {
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  }
+
+  function showBest() {
+    const b = (store.get('pair-best') || {})[level];
+    $('best').textContent = b ? `${b.moves} х.` : '—';
+  }
+
+  function newGame() {
+    const { cols, rows } = LEVELS[level];
+    pairs = cols * rows / 2;
+    const deck = shuffle(shuffle(ICONS.slice()).slice(0, pairs).flatMap(i => [i, i]));
+    const grid = $('grid');
+    grid.style.setProperty('--cols', cols);
+    grid.innerHTML = deck.map((icon, i) =>
+      `<button type="button" class="card" data-icon="${icon}" aria-label="Карточка ${i + 1}, закрыта">
+         <span class="inner"><span class="side back"></span><span class="side front">${icon}</span></span>
+       </button>`).join('');
+    first = null; lock = false; moves = 0; found = 0; startAt = 0;
+    clearInterval(timer);
+    $('moves').textContent = 0;
+    $('time').textContent = '0:00';
+    $('win').hidden = true;
+    sizeCards();
+    showBest();
+  }
+
+  function sizeCards() {
+    const card = $('grid').querySelector('.card');
+    if (card) $('grid').style.setProperty('--size', card.offsetWidth + 'px');
+  }
+
+  function flip(card) {
+    if (lock || card.classList.contains('open') || card.classList.contains('done')) return;
+    if (!startAt) {
+      startAt = Date.now();
+      timer = setInterval(() => { $('time').textContent = fmt(elapsed()); }, 250);
+    }
+    card.classList.add('open');
+    card.setAttribute('aria-label', `Карточка ${card.dataset.icon}`);
+    if (!first) { first = card; return; }
+
+    moves++;
+    $('moves').textContent = moves;
+    const second = card;
+    if (first.dataset.icon === second.dataset.icon) {
+      [first, second].forEach(c => { c.classList.remove('open'); c.classList.add('done'); });
+      first = null;
+      if (++found === pairs) setTimeout(win, 450);
+    } else {
+      lock = true;
+      const a = first;
+      first = null;
+      setTimeout(() => { a.classList.add('miss'); second.classList.add('miss'); }, 350);
+      setTimeout(() => {
+        [a, second].forEach(c => { c.classList.remove('open', 'miss'); c.setAttribute('aria-label', 'Карточка закрыта'); });
+        lock = false;
+      }, 900);
+    }
+  }
+
+  function win() {
+    clearInterval(timer);
+    const secs = elapsed();
+    const ratio = moves / pairs;              // perfect memory = 1.0
+    const stars = ratio <= 1.5 ? 3 : ratio <= 2.2 ? 2 : 1;
+    const all = store.get('pair-best') || {};
+    const prev = all[level];
+    const record = !prev || moves < prev.moves || (moves === prev.moves && secs < prev.secs);
+    if (record) { all[level] = { moves, secs }; store.set('pair-best', all); }
+    $('stars').innerHTML = [0, 1, 2].map(i => `<span class="${i < stars ? 'on' : ''}">★</span>`).join('');
+    $('winText').textContent = `${moves} ходов за ${fmt(secs)}${record ? ' — новый рекорд!' : ''}`;
+    $('win').hidden = false;
+    $('winAgain').focus();
+    showBest();
+  }
+
+  $('grid').addEventListener('click', e => { const c = e.target.closest('.card'); if (c) flip(c); });
+  $('again').addEventListener('click', newGame);
+  $('winAgain').addEventListener('click', newGame);
+  document.querySelectorAll('.levels button').forEach(b => b.addEventListener('click', () => {
+    level = b.dataset.level;
+    document.querySelectorAll('.levels button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    newGame();
+  }));
+  addEventListener('resize', sizeCards);
+
+  newGame();
+
+  // For testing from the console.
+  window.__pairs = { flip: i => flip($('grid').children[i]), cards: () => [...$('grid').children].map(c => c.dataset.icon) };
+})();
+</script>
+</body>
+</html>
