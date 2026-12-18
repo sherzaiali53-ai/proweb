@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Учёт расходов</title>
+<style>
+  :root { --bg:#f5f6fa; --card:#fff; --text:#1f2430; --muted:#6b7280; --accent:#4f46e5; --danger:#dc2626; --border:#e5e7eb; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: -apple-system, system-ui, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:16px 24px; background:var(--accent); color:#fff; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; }
+  header h1 { margin:0; font-size:20px; }
+  main { max-width:980px; margin:20px auto; padding:0 16px; display:grid; gap:16px; grid-template-columns: 1fr 1fr; }
+  @media (max-width:760px){ main{grid-template-columns:1fr;} }
+  .card { background:var(--card); border-radius:12px; padding:16px; box-shadow:0 1px 3px rgba(0,0,0,.08); }
+  .full { grid-column: 1 / -1; }
+  h2 { margin:0 0 12px; font-size:16px; }
+  label { display:block; font-size:12px; color:var(--muted); margin-bottom:4px; }
+  input, select, button { font:inherit; padding:8px 10px; border:1px solid var(--border); border-radius:8px; background:#fff; }
+  input, select { width:100%; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px; }
+  button { cursor:pointer; }
+  button.primary { background:var(--accent); color:#fff; border:none; padding:10px 16px; }
+  button.link { border:none; background:none; color:var(--accent); padding:2px 6px; }
+  button.del { color:var(--danger); }
+  header button { background:rgba(255,255,255,.2); color:#fff; border:none; }
+  .filters { display:flex; gap:10px; margin-bottom:10px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--border); }
+  td.amt { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .muted { color:var(--muted); }
+  .total { font-size:28px; font-weight:700; margin-bottom:12px; }
+  .bar-row { display:grid; grid-template-columns:110px 1fr 90px; align-items:center; gap:8px; margin:6px 0; font-size:13px; }
+  .bar-bg { background:#eef0f6; border-radius:6px; height:16px; overflow:hidden; }
+  .bar { height:100%; border-radius:6px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+  .chip { background:#eef0f6; border-radius:999px; padding:4px 10px; font-size:13px; display:flex; gap:6px; align-items:center; }
+  .chip button { padding:0 4px; border:none; background:none; color:var(--danger); }
+  .warn { color:var(--danger); font-size:13px; min-height:18px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>💸 Учёт расходов</h1>
+  <div>
+    <button id="exportBtn">Экспорт копии</button>
+    <button id="importBtn">Импорт копии</button>
+    <input type="file" id="importFile" accept="application/json" hidden>
+  </div>
+</header>
+<main>
+  <section class="card">
+    <h2 id="formTitle">Добавить расход</h2>
+    <form id="form">
+      <div class="row">
+        <div><label>Сумма</label><input id="amount" type="number" step="0.01" min="0.01" required></div>
+        <div><label>Дата</label><input id="date" type="date" required></div>
+      </div>
+      <div class="row">
+        <div><label>Категория</label><select id="category"></select></div>
+        <div><label>Заметка (необязательно)</label><input id="note" type="text" maxlength="200"></div>
+      </div>
+      <button class="primary" id="saveBtn" type="submit">Добавить</button>
+      <button type="button" id="cancelBtn" hidden>Отменить изменение</button>
+      <div class="warn" id="formMsg"></div>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Категории</h2>
+    <div class="chips" id="chips"></div>
+    <div style="display:flex;gap:8px">
+      <input id="newCat" placeholder="Новая категория" maxlength="30">
+      <button id="addCat" type="button">Добавить</button>
+    </div>
+    <div class="warn" id="catMsg"></div>
+  </section>
+
+  <section class="card full">
+    <h2>Итоги за месяц</h2>
+    <div class="filters">
+      <div style="flex:1"><label>Месяц</label><input type="month" id="fMonth"></div>
+      <div style="flex:1"><label>Категория</label><select id="fCat"></select></div>
+    </div>
+    <div class="muted" id="totalLabel"></div>
+    <div class="total" id="total"></div>
+    <div id="chart"></div>
+  </section>
+
+  <section class="card full">
+    <h2>Расходы</h2>
+    <table>
+      <thead><tr><th>Дата</th><th>Категория</th><th>Заметка</th><th style="text-align:right">Сумма</th><th></th></tr></thead>
+      <tbody id="list"></tbody>
+    </table>
+    <p class="muted" id="empty" hidden>Нет расходов для этого фильтра.</p>
+  </section>
+</main>
+
+<script>
+const KEY = 'expense-tracker-v1';
+const COLORS = ['#4f46e5','#10b981','#f59e0b','#ef4444','#06b6d4','#8b5cf6','#ec4899','#84cc16','#64748b'];
+const DEFAULT_CATS = ['Еда','Транспорт','Жильё','Развлечения','Другое'];
+
+let state = load();
+let editingId = null;
+
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY));
+    if (s && Array.isArray(s.expenses) && Array.isArray(s.categories)) return s;
+  } catch (e) {}
+  return { categories: [...DEFAULT_CATS], expenses: [] };
+}
+function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
+const $ = id => document.getElementById(id);
+const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset()*60000).toISOString().slice(0,10); };
+const money = n => n.toLocaleString('ru-RU', {minimumFractionDigits:2, maximumFractionDigits:2});
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+const colorOf = cat => COLORS[Math.max(0, state.categories.indexOf(cat)) % COLORS.length];
+
+function renderCategories() {
+  const opts = state.categories.map(c => `<option>${esc(c)}</option>`).join('');
+  const cur = $('category').value, curF = $('fCat').value;
+  $('category').innerHTML = opts;
+  $('fCat').innerHTML = '<option value="">Все категории</option>' + opts;
+  if (state.categories.includes(cur)) $('category').value = cur;
+  if (state.categories.includes(curF)) $('fCat').value = curF;
+  $('chips').innerHTML = state.categories.map(c =>
+    `<span class="chip">${esc(c)}<button title="Удалить" data-cat="${esc(c)}">✕</button></span>`).join('');
+}
+
+function filtered() {
+  const m = $('fMonth').value, c = $('fCat').value;
+  return state.expenses
+    .filter(e => (!m || e.date.startsWith(m)) && (!c || e.category === c))
+    .sort((a,b) => b.date.localeCompare(a.date));
+}
+
+function render() {
+  const items = filtered();
+  $('list').innerHTML = items.map(e => `
+    <tr>
+      <td>${esc(e.date)}</td>
+      <td>${esc(e.category)}</td>
+      <td class="muted">${esc(e.note || '')}</td>
+      <td class="amt">${money(e.amount)}</td>
+      <td style="white-space:nowrap">
+        <button class="link" data-edit="${e.id}">Изменить</button>
+        <button class="link del" data-del="${e.id}">Удалить</button>
+      </td>
+    </tr>`).join('');
+  $('empty').hidden = items.length > 0;
+
+  const total = items.reduce((s,e) => s + e.amount, 0);
+  const m = $('fMonth').value;
+  $('totalLabel').textContent = 'Всего потрачено' + (m ? ' за ' + m : '');
+  $('total').textContent = money(total);
+
+  const by = {};
+  items.forEach(e => by[e.category] = (by[e.category] || 0) + e.amount);
+  const entries = Object.entries(by).sort((a,b) => b[1]-a[1]);
+  const max = entries.length ? entries[0][1] : 1;
+  $('chart').innerHTML = entries.length ? entries.map(([cat,v]) => `
+    <div class="bar-row">
+      <span>${esc(cat)}</span>
+      <div class="bar-bg"><div class="bar" style="width:${(v/max*100).toFixed(1)}%;background:${colorOf(cat)}"></div></div>
+      <span style="text-align:right">${money(v)} <span class="muted">(${total ? Math.round(v/total*100) : 0}%)</span></span>
+    </div>`).join('') : '<p class="muted">Пока нечего показывать.</p>';
+}
+
+function resetForm() {
+  editingId = null;
+  $('form').reset();
+  $('date').value = today();
+  $('formTitle').textContent = 'Добавить расход';
+  $('saveBtn').textContent = 'Добавить';
+  $('cancelBtn').hidden = true;
+  $('formMsg').textContent = '';
+}
+
+$('form').addEventListener('submit', ev => {
+  ev.preventDefault();
+  const amount = Math.round(parseFloat($('amount').value) * 100) / 100;
+  if (!(amount > 0)) { $('formMsg').textContent = 'Сумма должна быть больше 0.'; return; }
+  const data = { amount, category: $('category').value, date: $('date').value, note: $('note').value.trim() };
+  if (editingId) {
+    const e = state.expenses.find(x => x.id === editingId);
+    if (e) Object.assign(e, data);
+  } else {
+    state.expenses.push({ id: uid(), ...data });
+  }
+  save();
+  // show the month of the saved expense so the user sees it
+  if ($('fMonth').value && !data.date.startsWith($('fMonth').value)) $('fMonth').value = data.date.slice(0,7);
+  resetForm();
+  render();
+  $('amount').focus();
+});
+
+$('cancelBtn').onclick = resetForm;
+
+$('list').addEventListener('click', ev => {
+  const del = ev.target.dataset.del, edit = ev.target.dataset.edit;
+  if (del && confirm('Удалить этот расход?')) {
+    state.expenses = state.expenses.filter(e => e.id !== del);
+    save(); render();
+  }
+  if (edit) {
+    const e = state.expenses.find(x => x.id === edit);
+    if (!e) return;
+    editingId = e.id;
+    $('amount').value = e.amount; $('date').value = e.date;
+    $('category').value = e.category; $('note').value = e.note || '';
+    $('formTitle').textContent = 'Изменить расход';
+    $('saveBtn').textContent = 'Сохранить';
+    $('cancelBtn').hidden = false;
+    window.scrollTo({top:0, behavior:'smooth'});
+    $('amount').focus();
+  }
+});
+
+$('addCat').onclick = () => {
+  const name = $('newCat').value.trim();
+  if (!name) return;
+  if (state.categories.some(c => c.toLowerCase() === name.toLowerCase())) { $('catMsg').textContent = 'Такая категория уже есть.'; return; }
+  state.categories.push(name); save();
+  $('newCat').value = ''; $('catMsg').textContent = '';
+  renderCategories(); render();
+};
+$('newCat').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('addCat').click(); } });
+
+$('chips').addEventListener('click', ev => {
+  const cat = ev.target.dataset.cat;
+  if (!cat) return;
+  if (state.categories.length <= 1) { $('catMsg').textContent = 'Нужна хотя бы одна категория.'; return; }
+  const used = state.expenses.filter(e => e.category === cat).length;
+  const msg = used ? `В категории «${cat}» расходов: ${used}. Они перейдут в другую категорию. Удалить?` : `Удалить категорию «${cat}»?`;
+  if (!confirm(msg)) return;
+  state.categories = state.categories.filter(c => c !== cat);
+  const fallback = state.categories.includes('Другое') ? 'Другое' : state.categories[0];
+  state.expenses.forEach(e => { if (e.category === cat) e.category = fallback; });
+  save(); $('catMsg').textContent = '';
+  renderCategories(); render();
+});
+
+$('fMonth').onchange = render;
+$('fCat').onchange = render;
+
+$('exportBtn').onclick = () => {
+  const blob = new Blob([JSON.stringify(state, null, 2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `rashody-kopiya-${today()}.json`;
+  a.click(); URL.revokeObjectURL(a.href);
+};
+$('importBtn').onclick = () => $('importFile').click();
+$('importFile').onchange = async ev => {
+  const f = ev.target.files[0]; if (!f) return;
+  try {
+    const s = JSON.parse(await f.text());
+    if (!Array.isArray(s.expenses) || !Array.isArray(s.categories)) throw 0;
+    if (!confirm('Текущие данные будут заменены копией. Продолжить?')) return;
+    state = s; save(); renderCategories(); render();
+  } catch (e) { alert('Этот файл не является копией данных.'); }
+  ev.target.value = '';
+};
+
+$('fMonth').value = today().slice(0,7);
+$('date').value = today();
+renderCategories();
+render();
+</script>
+</body>
+</html>
