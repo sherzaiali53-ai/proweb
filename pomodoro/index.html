@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Помидорка</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Golos+Text:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  /* Layout: one centred column — mode tabs, big ring timer, controls, today's tally, settings drawer. */
+  :root {
+    --work: #d8453a;  --work-deep: #a8302a;
+    --short: #2f8f83; --short-deep: #206b62;
+    --long: #3d6fb6;  --long-deep: #2b5391;
+    --ink: #fffaf5;
+    --ink-soft: rgba(255,250,245,.72);
+    --glass: rgba(255,255,255,.14);
+    --glass-strong: rgba(255,255,255,.24);
+    --display: "Unbounded", "Arial Black", system-ui, sans-serif;
+    --body: "Golos Text", system-ui, -apple-system, sans-serif;
+    --mode: var(--work); --mode-deep: var(--work-deep);
+    color-scheme: dark;
+  }
+  body[data-mode="short"] { --mode: var(--short); --mode-deep: var(--short-deep); }
+  body[data-mode="long"]  { --mode: var(--long);  --mode-deep: var(--long-deep); }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; font-family: var(--body); color: var(--ink);
+    background: radial-gradient(120% 90% at 50% 0%, var(--mode) 0%, var(--mode-deep) 100%);
+    background-color: var(--mode-deep);
+    transition: background-color .6s ease;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 24px;
+    display: flex; justify-content: center; overflow-y: auto;
+  }
+  main { width: 100%; max-width: 440px; display: flex; flex-direction: column; align-items: center; gap: 22px; }
+
+  h1 { font-family: var(--display); font-weight: 700; font-size: 1.25rem; letter-spacing: .02em; margin: 0; text-wrap: balance; }
+  h1 span { opacity: .65; font-weight: 500; }
+
+  .tabs { display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--glass); width: 100%; }
+  .tab {
+    flex: 1; border: 0; background: transparent; color: var(--ink-soft); font: 600 .9rem var(--body);
+    padding: 10px 8px; border-radius: 999px; cursor: pointer; transition: background .2s, color .2s;
+  }
+  .tab[aria-selected="true"] { background: var(--ink); color: var(--mode-deep); }
+  .tab:focus-visible, .btn:focus-visible, .link:focus-visible, input:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+  .ring { position: relative; width: min(78vw, 320px); aspect-ratio: 1; max-width: 100%; }
+  .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .ring circle { fill: none; stroke-width: 10; }
+  .ring .track { stroke: var(--glass); }
+  .ring .bar { stroke: var(--ink); stroke-linecap: round; transition: stroke-dashoffset .25s linear; }
+  .face { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 6px; }
+  .time { font-family: var(--display); font-weight: 700; font-size: clamp(3rem, 15vw, 4.6rem); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+  .state { font-size: .8rem; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-soft); }
+
+  .controls { display: flex; gap: 12px; align-items: center; }
+  .btn {
+    border: 0; cursor: pointer; font: 700 1.05rem var(--display); letter-spacing: .04em;
+    border-radius: 999px; transition: transform .12s, background .2s;
+  }
+  .btn:active { transform: scale(.96); }
+  .btn.primary { background: var(--ink); color: var(--mode-deep); padding: 18px 44px; min-width: 190px; box-shadow: 0 8px 0 rgba(0,0,0,.18); }
+  .btn.round { width: 56px; height: 56px; background: var(--glass); color: var(--ink); font-size: 1.3rem; }
+  .btn.round:hover { background: var(--glass-strong); }
+
+  .tally { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .tomatoes { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; min-height: 18px; max-width: 320px; }
+  .tomatoes i { width: 16px; height: 16px; border-radius: 50%; background: var(--ink); opacity: .9; display: block; }
+  .tomatoes i.empty { background: transparent; border: 2px dashed var(--ink-soft); opacity: .6; }
+  .tally p { margin: 0; color: var(--ink-soft); font-size: .95rem; }
+  .tally b { color: var(--ink); font-variant-numeric: tabular-nums; }
+
+  .link { background: none; border: 0; color: var(--ink-soft); font: 600 .9rem var(--body); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+  .settings { width: 100%; background: var(--glass); border-radius: 18px; padding: 18px; display: grid; gap: 14px; }
+  .settings .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .settings label { display: grid; gap: 6px; font-size: .78rem; color: var(--ink-soft); letter-spacing: .04em; }
+  .settings input[type="number"] {
+    width: 100%; min-width: 0; padding: 10px; border-radius: 10px; border: 0; background: var(--ink);
+    color: var(--mode-deep); font: 700 1.05rem var(--body); text-align: center; font-variant-numeric: tabular-nums;
+  }
+  .check { display: flex !important; grid-template-columns: none; align-items: center; gap: 10px !important; font-size: .9rem !important; color: var(--ink) !important; }
+  .check input { width: 18px; height: 18px; accent-color: var(--ink); }
+
+  @media (max-width: 380px) { .btn.primary { min-width: 0; padding: 16px 30px; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body data-mode="work">
+<main>
+  <h1>Помидорка <span>· таймер фокуса</span></h1>
+
+  <div class="tabs" role="tablist" aria-label="Режим">
+    <button class="tab" role="tab" id="tab-work" data-mode="work" aria-selected="true">Работа</button>
+    <button class="tab" role="tab" id="tab-short" data-mode="short" aria-selected="false">Перерыв</button>
+    <button class="tab" role="tab" id="tab-long" data-mode="long" aria-selected="false">Длинный</button>
+  </div>
+
+  <div class="ring">
+    <svg viewBox="0 0 220 220" aria-hidden="true">
+      <circle class="track" cx="110" cy="110" r="100"></circle>
+      <circle class="bar" id="bar" cx="110" cy="110" r="100"></circle>
+    </svg>
+    <div class="face">
+      <div class="time" id="time" aria-live="polite">25:00</div>
+      <div class="state" id="state">Готов к работе</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="btn round" id="reset" title="Сбросить" aria-label="Сбросить">↺</button>
+    <button class="btn primary" id="start">СТАРТ</button>
+    <button class="btn round" id="skip" title="Пропустить" aria-label="Перейти к следующему режиму">⏭</button>
+  </div>
+
+  <div class="tally">
+    <div class="tomatoes" id="tomatoes" aria-hidden="true"></div>
+    <p>Сегодня: <b id="count">0</b> помидорок · <b id="minutes">0</b> мин фокуса</p>
+  </div>
+
+  <button class="link" id="toggleSettings" aria-expanded="false" aria-controls="settings">Настройки</button>
+  <section class="settings" id="settings" hidden>
+    <div class="row">
+      <label for="set-work">Работа, мин<input type="number" id="set-work" min="1" max="120" value="25"></label>
+      <label for="set-short">Перерыв, мин<input type="number" id="set-short" min="1" max="60" value="5"></label>
+      <label for="set-long">Длинный, мин<input type="number" id="set-long" min="1" max="60" value="15"></label>
+    </div>
+    <label class="check" for="set-auto"><input type="checkbox" id="set-auto" checked> Автоматически запускать следующий режим</label>
+    <label class="check" for="set-sound"><input type="checkbox" id="set-sound" checked> Звуковой сигнал</label>
+  </section>
+</main>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const LABELS = { work: 'Работа', short: 'Перерыв', long: 'Длинный перерыв' };
+  const GOAL = 8;                        // tomatoes shown as the daily target
+  const CIRC = 2 * Math.PI * 100;
+
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (_) { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} },
+  };
+
+  const settings = Object.assign({ work: 25, short: 5, long: 15, auto: true, sound: true }, store.get('pom-settings', {}));
+  const today = new Date().toISOString().slice(0, 10);
+  let stats = store.get('pom-stats', {});
+  if (stats.day !== today) stats = { day: today, count: 0, minutes: 0 };
+
+  let mode = 'work', total = settings.work * 60, remaining = total;
+  let running = false, endAt = 0, ticker = null, streak = 0;
+
+  const bar = $('bar');
+  bar.style.strokeDasharray = CIRC;
+
+  const fmt = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+
+  function render() {
+    const s = Math.max(0, Math.ceil(remaining));
+    $('time').textContent = fmt(s);
+    bar.style.strokeDashoffset = CIRC * (1 - remaining / total);
+    $('state').textContent = running ? (mode === 'work' ? 'Фокус' : 'Отдыхаем') : (remaining < total ? 'Пауза' : (mode === 'work' ? 'Готов к работе' : 'Время отдохнуть'));
+    $('start').textContent = running ? 'ПАУЗА' : (remaining < total ? 'ДАЛЬШЕ' : 'СТАРТ');
+    document.title = running || remaining < total ? `${fmt(s)} · ${LABELS[mode]}` : 'Помидорка';
+  }
+
+  function renderStats() {
+    $('count').textContent = stats.count;
+    $('minutes').textContent = stats.minutes;
+    const n = Math.max(GOAL, stats.count);
+    $('tomatoes').innerHTML = Array.from({ length: n }, (_, i) => `<i class="${i < stats.count ? '' : 'empty'}"></i>`).join('');
+  }
+
+  function setMode(m, autostart = false) {
+    stop();
+    mode = m;
+    total = settings[m] * 60;
+    remaining = total;
+    document.body.dataset.mode = m;
+    document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', String(t.dataset.mode === m)));
+    render();
+    if (autostart) start();
+  }
+
+  function start() {
+    if (running) return;
+    unlockAudio();
+    running = true;
+    endAt = Date.now() + remaining * 1000;
+    ticker = setInterval(tick, 200);
+    render();
+  }
+
+  function stop() {
+    running = false;
+    clearInterval(ticker);
+    ticker = null;
+  }
+
+  function tick() {
+    remaining = (endAt - Date.now()) / 1000;
+    if (remaining <= 0) { remaining = 0; finish(); return; }
+    render();
+  }
+
+  function finish(completed = true) {
+    stop();
+    if (completed && settings.sound) beep();
+    let next;
+    if (mode === 'work') {
+      if (completed) {
+        stats.count++;
+        stats.minutes += settings.work;
+        store.set('pom-stats', stats);
+        renderStats();
+      }
+      streak++;
+      next = streak % 4 === 0 ? 'long' : 'short';
+    } else {
+      next = 'work';
+    }
+    setMode(next, settings.auto);
+  }
+
+  // ── Sound: three soft tones made with Web Audio, no files needed.
+  let audio = null;
+  function unlockAudio() {
+    try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') audio.resume(); } catch (_) {}
+  }
+  function beep() {
+    if (!audio) return;
+    [0, 0.25, 0.5].forEach((t, i) => {
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.type = 'sine';
+      o.frequency.value = i === 2 ? 988 : 784;
+      g.gain.setValueAtTime(0.0001, audio.currentTime + t);
+      g.gain.exponentialRampToValueAtTime(0.3, audio.currentTime + t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + t + 0.22);
+      o.connect(g).connect(audio.destination);
+      o.start(audio.currentTime + t);
+      o.stop(audio.currentTime + t + 0.25);
+    });
+  }
+
+  // ── Events
+  $('start').addEventListener('click', () => running ? (stop(), render()) : start());
+  $('reset').addEventListener('click', () => setMode(mode));
+  $('skip').addEventListener('click', () => { remaining = 0; finish(false); });
+  document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => setMode(t.dataset.mode)));
+
+  $('toggleSettings').addEventListener('click', () => {
+    const s = $('settings');
+    s.hidden = !s.hidden;
+    $('toggleSettings').setAttribute('aria-expanded', String(!s.hidden));
+  });
+  for (const k of ['work', 'short', 'long']) {
+    const input = $('set-' + k);
+    input.value = settings[k];
+    input.addEventListener('change', () => {
+      settings[k] = Math.min(+input.max, Math.max(1, Math.round(+input.value) || settings[k]));
+      input.value = settings[k];
+      store.set('pom-settings', settings);
+      if (mode === k && !running && remaining === total) setMode(k);
+    });
+  }
+  for (const k of ['auto', 'sound']) {
+    const input = $('set-' + k);
+    input.checked = settings[k];
+    input.addEventListener('change', () => { settings[k] = input.checked; store.set('pom-settings', settings); });
+  }
+
+  addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT') return;
+    if (e.code === 'Space') { e.preventDefault(); $('start').click(); }
+    if (e.key === 'r' || e.key === 'R') $('reset').click();
+  });
+
+  setMode('work');
+  renderStats();
+})();
+</script>
+</body>
+</html>
